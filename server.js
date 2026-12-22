@@ -1198,6 +1198,8 @@ async function handleRequest(req, res) {
         app: APP_NAME,
         uptime: Math.round(process.uptime()),
         sources: ['deezer', 'itunes', 'audius', 'archive', ...(JAMENDO_CLIENT_ID ? ['jamendo'] : [])],
+        // true on serverless hosts (Vercel): the offline library lives in /tmp and is not durable
+        ephemeral: IS_VERCEL,
       });
     }
     if (url.pathname === '/api/search') {

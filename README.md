@@ -180,7 +180,8 @@ Or import the GitHub repo at [vercel.com/new](https://vercel.com/new) — no bui
 
 **Serverless caveats (Vercel):**
 
-- **Downloads / local uploads are ephemeral.** Vercel's filesystem is read-only except `/tmp`, so the offline library is written to `/tmp/sonora-data` and disappears when the function instance recycles. Streaming works fully; for a persistent offline library run `npm start` on your own machine or a VPS.
+- **Downloads / local uploads are ephemeral and per-instance.** Vercel's filesystem is read-only except `/tmp`, so the offline library is written to `/tmp/sonora-data`. It disappears when the function instance recycles, and concurrent requests can land on different instances that don't share it — so a download can seem to vanish. The Downloads page says so when the server reports `ephemeral: true` from `/api/health`. Streaming, search, full-version lookup and lyrics are stateless and work normally. For a persistent offline library run `npm start` on your own machine or a VPS.
+- **Deployment notes.** Vercel's Node builder picks `server.js` (the `main` in `package.json`) as the root entrypoint and requires it to export a request handler, which it does (`module.exports = handleRequest`, listening only when run directly). `vercel.json` serves `public/` statically and adds `includeFiles: "public/**"` so the function can also serve the shell itself.
 - **Long tracks and function duration.** Streaming is proxied through the function, so a track longer than the function's `maxDuration` (set to 300 s in `vercel.json`; lower it if your plan rejects that value) gets cut off. 30-second previews are unaffected.
 - **Datacenter IPs.** Some upstream catalogs (notably Deezer) occasionally rate-limit or block cloud IPs. If a source comes back empty on Vercel, that's usually why — the other sources still work.
 - **Optional Jamendo key.** Add `JAMENDO_CLIENT_ID` in the Vercel project's Environment Variables.

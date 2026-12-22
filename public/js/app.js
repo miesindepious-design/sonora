@@ -70,6 +70,7 @@ const ui = {
   // offline library
   downloads: [],
   dlBusy: new Set(),
+  ephemeral: false, // serverless host: the offline library is temporary (reported by /api/health)
   // streaming helpers (full-version lookup)
   fullBusy: new Set(),
   upgradeTried: new Set(),
@@ -795,7 +796,7 @@ function renderDownloads() {
   view.innerHTML = `
     <div class="view-head">
       <h1>Downloads</h1>
-      <div class="view-sub">${items.length} item${items.length === 1 ? '' : 's'} · ${fmtBytes(downloadsTotalBytes)} stored on this server · playable without internet</div>
+      <div class="view-sub">${items.length} item${items.length === 1 ? '' : 's'} · ${fmtBytes(downloadsTotalBytes)} stored on this server · playable without internet${ui.ephemeral ? ' · hosted demo: the offline library is temporary and may reset at any time' : ''}</div>
     </div>
     <div class="dl-toolbar">
       <button class="btn-primary" id="dlPlay" type="button" ${items.length ? '' : 'disabled'}>${icon('play', 18)} Play all</button>
@@ -2510,6 +2511,15 @@ async function init() {
   setupMediaSession();
   setupPWA();
   await loadDownloads();
+  // Serverless hosts (Vercel) keep the offline library in /tmp — tell the user in Downloads.
+  fetch('/api/health', { headers: { Accept: 'application/json' } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((h) => {
+      if (!h || !h.ephemeral) return;
+      ui.ephemeral = true;
+      if (ui.route.name === 'downloads') renderDownloads();
+    })
+    .catch(() => {});
   player.autoplayProvider = autoplayProvider;
   player.init();
   syncPlayer();
