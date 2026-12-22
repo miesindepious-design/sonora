@@ -2,7 +2,7 @@
 // instantly and works offline for anything already downloaded.
 // API calls and audio streams are never cached here (they go straight to the
 // local server, which owns the offline library on disk).
-const VERSION = 'sonora-shell-v7';
+const VERSION = 'sonora-shell-v8';
 
 const SHELL = [
   '/',

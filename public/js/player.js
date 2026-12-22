@@ -36,6 +36,8 @@ export const player = {
   _lastTimeSave: 0,
   _opToken: 0,
   _suppressAdvance: false,
+  /** Mid-session stream swap: { key, prevTime } — the next load keeps the position. */
+  _resumeFrom: null,
   /** Optional async (currentTrack, queue) => Track[] used to keep music going when the queue ends. */
   autoplayProvider: null,
 
@@ -73,6 +75,23 @@ export const player = {
 
     audio.addEventListener('loadedmetadata', () => {
       if (isFinite(audio.duration)) this.duration = audio.duration;
+      // A stream was swapped mid-playback (e.g. preview -> full-length): keep the position.
+      const resume = this._resumeFrom;
+      if (resume) {
+        this._resumeFrom = null;
+        const cur = this.current();
+        if (cur && (cur.key || '') === resume.key && isFinite(audio.duration) && audio.duration > 0) {
+          const want = Math.max(0, resume.prevTime);
+          // Only resume if the new stream is clearly longer than what was already heard.
+          if (want < audio.duration - 2) {
+            try {
+              audio.currentTime = want;
+            } catch {
+              /* noop */
+            }
+          }
+        }
+      }
       this.emit('time');
     });
     audio.addEventListener('durationchange', () => {
@@ -242,7 +261,9 @@ export const player = {
     this.index = index;
     this._counted = false;
     const t = this.queue[index];
-    this.currentTime = 0;
+    const resume = this._resumeFrom;
+    this._resumeFrom = null;
+    this.currentTime = resume && (t.key || '') === resume.key ? resume.prevTime : 0;
     this.duration = t.duration || 0;
     this.buffering = autoplay;
     if (!autoplay) this.playing = false;
@@ -451,6 +472,23 @@ export const player = {
     this.loadTrack(i, true);
   },
 
+  /**
+   * Swap the track in the current queue slot for a different stream without
+   * disturbing playback state: the new track starts at the point the old one
+   * had reached. Used when a preview is upgraded to its full-length version.
+   */
+  swapCurrent(full, opts = {}) {
+    const idx = this.index;
+    if (idx < 0 || idx >= this.queue.length) return false;
+    const wasPlaying = opts.play !== false;
+    const prevTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    this._resumeFrom = { key: full.key || '', prevTime };
+    this.queue[idx] = full;
+    this.baseQueue = this.baseQueue.map((x) => (sameTrack(x, full) ? full : x));
+    this.loadTrack(idx, wasPlaying);
+    return true;
+  },
+
   stop() {
     this._wantPlay = false;
     this._opToken++;
@@ -466,6 +504,7 @@ export const player = {
     this.baseQueue = [];
     this.index = -1;
     this._counted = false;
+    this._resumeFrom = null;
     this.playing = false;
     this.buffering = false;
     this.currentTime = 0;

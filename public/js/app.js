@@ -1479,6 +1479,7 @@ function renderSettings() {
   if (ui.modal !== 'settings') return;
   const autoplay = db.prefs.autoplay !== false;
   const preferFull = db.prefs.preferFull !== false;
+  const mediaSession = db.prefs.mediaSession !== false;
   const sleepOn = !!ui.sleepEndsAt;
   const sleepLeft = sleepOn && ui.sleepEndsAt > 0 ? fmtTime(Math.max(0, (ui.sleepEndsAt - Date.now()) / 1000)) : '';
   const sleepMins = sleepOn && ui.sleepEndsAt > 0 ? Math.round((ui.sleepEndsAt - Date.now()) / 60000) : 0;
@@ -1518,6 +1519,13 @@ function renderSettings() {
             </span>
             <input type="checkbox" id="setPreferFull" class="switch" ${preferFull ? 'checked' : ''}>
           </label>
+          <label class="set-row">
+            <span class="set-text">
+              <span class="set-title">Show in system media controls</span>
+              <span class="set-sub">Off hides the song from the phone notification, lock screen and hardware media keys. On keeps the title, artwork and play/pause controls there.</span>
+            </span>
+            <input type="checkbox" id="setMediaSession" class="switch" ${mediaSession ? 'checked' : ''}>
+          </label>
         </section>
         <section class="set-block">
           <h3>Offline storage</h3>
@@ -1550,7 +1558,7 @@ function renderSettings() {
             <span><kbd>Esc</kbd> Close overlays</span>
           </div>
         </section>
-        <p class="set-foot">Sonora streams all audio through your own server. Full-length music streams live from Audius, the Internet Archive (Creative Commons)${ui.sourceList.includes('jamendo') ? ' and Jamendo' : ''} and files you add yourself; mainstream catalog tracks are official 30-second previews, and ⋯ → “Play full version” looks for a full-length version of any preview. Lyrics by LRCLIB.</p>
+        <p class="set-foot">Sonora streams all audio through your own server. Full-length music streams live from Audius, the Internet Archive (Creative Commons)${ui.sourceList.includes('jamendo') ? ' and Jamendo' : ''} and files you add yourself; mainstream catalog tracks come from Deezer and iTunes as their official 30-second previews. When a preview has no full-length match, ⋯ → “Play full version” shows similar full-length versions instead. Lyrics by LRCLIB.</p>
       </div>
     </div>`;
 
@@ -1565,6 +1573,12 @@ function renderSettings() {
     db.prefs.preferFull = e.target.checked;
     persist('prefs');
     toast(e.target.checked ? 'Prefer full-length streams on' : 'Prefer full-length streams off — previews play as-is');
+  });
+  $('setMediaSession').addEventListener('change', (e) => {
+    db.prefs.mediaSession = e.target.checked;
+    persist('prefs');
+    applyMediaSessionPref();
+    toast(e.target.checked ? 'System media controls on' : 'System media controls off — playback stays inside Sonora');
   });
   $('setSleep').addEventListener('change', (e) => {
     const v = e.target.value;
@@ -1765,7 +1779,9 @@ function syncActiveRows() {
 function updateMediaSession(t) {
   if (!('mediaSession' in navigator)) return;
   try {
-    if (!t) {
+    // Settings → "Show in system media controls": when off, clear the session
+    // metadata so the OS notification / lock-screen card never shows a song.
+    if (!t || db.prefs.mediaSession === false) {
       navigator.mediaSession.metadata = null;
       return;
     }
@@ -1777,6 +1793,24 @@ function updateMediaSession(t) {
     });
   } catch {
     /* MediaMetadata unavailable */
+  }
+}
+
+function applyMediaSessionPref() {
+  if (!('mediaSession' in navigator)) return;
+  if (db.prefs.mediaSession === false) {
+    updateMediaSession(null);
+    // Nothing for the system to show: drop action handlers too.
+    for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'stop', 'seekbackward', 'seekforward', 'seekto']) {
+      try {
+        navigator.mediaSession.setActionHandler(action, null);
+      } catch {
+        /* unsupported */
+      }
+    }
+  } else {
+    updateMediaSession(player.current());
+    setupMediaSession();
   }
 }
 
@@ -1896,31 +1930,57 @@ async function playFullVersion(track) {
 }
 
 /**
- * Called when a preview starts playing (setting: "Prefer full-length streams").
- * If a full-length ORIGINAL by the same artist exists, swap it into the queue
- * slot transparently. Remixes/covers are never swapped automatically.
+ * Seamless upgrade: when a preview is playing and a full-length original of the
+ * same song exists, swap the stream into the current queue slot and keep the
+ * playback position (player.swapCurrent). No visible track change, no restart.
+ * Returns the full-length track or null.
  */
-async function upgradeToFull(track) {
+async function swapToFullLength(track, opts = {}) {
   if (!track || track.full || track.src === 'local') return null;
-  if (db.prefs.preferFull === false) return null;
   const key = track.key || trackKey(track);
-  if (ui.upgradeTried.has(key)) return null;
-  ui.upgradeTried.add(key);
-  if (ui.upgradeTried.size > 300) ui.upgradeTried.delete(ui.upgradeTried.values().next().value);
+  if (dlFor(track)) return null; // an explicitly saved preview stays as it is
   let data;
   try {
     data = await fetchFullVersion(track);
   } catch {
     return null;
   }
+  const cur = player.current();
+  if (!cur || (cur.key || trackKey(cur)) !== key) return null; // user moved on
   const best = (data.candidates || []).find((c) => c.match && c.match.kind === 'original' && c.match.score >= 0.85);
   if (!best) return null;
-  const cur = player.current();
-  if (!cur || (cur.key || trackKey(cur)) !== key) return null; // the user moved on
-  if (audio.paused) return null; // don't start playback behind the user's back
-  if (dlFor(cur)) return null; // an explicitly saved preview stays as it is
+  if (cur.match && cur.match.kind === 'original') return null;
+  // Don't swap behind the user's back: only while the same preview is actually playing.
+  if (audio.paused && !opts.force) return null;
   const full = { ...best };
-  if (!replaceQueueTrack(key, full, true)) return null;
+  // Seamless: the stream swaps inside the current queue slot and the position is kept.
+  // If the swap can't happen (queue changed under us), fall back to replacing the pending entry.
+  if (!player.swapCurrent(full, { play: !audio.paused })) {
+    const idx = player.queue.findIndex((x) => (x.key || trackKey(x)) === key);
+    if (idx < 0) return null;
+    player.queue[idx] = full;
+    player.baseQueue = player.baseQueue.map((x) => ((x.key || trackKey(x)) === key ? full : x));
+    player.loadTrack(idx, !audio.paused);
+  }
+  return full;
+}
+
+/**
+ * Called when a preview starts playing (setting: "Prefer full-length streams").
+ * If a full-length ORIGINAL by the same artist exists, swap it into the queue
+ * slot transparently. Remixes/covers are never swapped automatically.
+ */
+async function upgradeToFull(track) {
+  // Only catalog previews get auto-upgraded; full-length tracks, local files and other sources are left alone.
+  if (!track || track.full || track.src === 'local') return null;
+  if (track.src !== 'deezer' && track.src !== 'itunes') return null;
+  if (db.prefs.preferFull === false) return null;
+  const key = track.key || trackKey(track);
+  if (ui.upgradeTried.has(key)) return null;
+  ui.upgradeTried.add(key);
+  if (ui.upgradeTried.size > 300) ui.upgradeTried.delete(ui.upgradeTried.values().next().value);
+  const full = await swapToFullLength(track);
+  if (!full) return null;
   toast(`Switched to the ${matchLabel(full)}`);
   return full;
 }
@@ -2528,7 +2588,7 @@ async function init() {
   updateSeekUI();
   updateSleepPill();
   // Debug handle (handy in DevTools): inspect player/queue/storage state.
-  window.__sonora = { player, db, ui, autoplayProvider, upgradeToFull };
+  window.__sonora = { player, db, ui, autoplayProvider, upgradeToFull, swapToFullLength, applyMediaSessionPref };
 }
 
 init();
