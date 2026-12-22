@@ -18,12 +18,17 @@
 const http = require('http');
 const fs = require('fs');
 const fsp = require('fs/promises');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { Readable } = require('stream');
 
-const PORT = Number(process.env.PORT) || 4173;
-const HOST = process.env.HOST || '127.0.0.1';
+// Serverless hosts (Vercel) set VERCEL=1: bind on all interfaces, use their port,
+// and keep the writable offline library in the OS temp dir (/tmp) because the
+// deployment bundle itself is read-only there.
+const IS_VERCEL = !!process.env.VERCEL;
+const PORT = Number(process.env.PORT) || (IS_VERCEL ? 3000 : 4173);
+const HOST = process.env.HOST || (IS_VERCEL ? '0.0.0.0' : '127.0.0.1');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const APP_NAME = 'Sonora';
 // Optional: a free Jamendo developer client id unlocks their CC-licensed catalog.
@@ -760,7 +765,11 @@ async function handleStream(req, res, url) {
 // Offline library (downloads + local files) and lyrics
 // ---------------------------------------------------------------------------
 
-const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : IS_VERCEL
+    ? path.join(os.tmpdir(), 'sonora-data')
+    : path.join(__dirname, 'data');
 const FILES_DIR = path.join(DATA_DIR, 'files');
 const DB_FILE = path.join(DATA_DIR, 'downloads.json');
 const MAX_STORE_BYTES = 150 * 1024 * 1024;
@@ -1254,8 +1263,12 @@ async function handleRequest(req, res) {
   }
 }
 
-// Exported for serverless hosts (e.g. Vercel: api/index.js imports handleRequest).
-module.exports = { handleRequest };
+// Exported for serverless hosts. Vercel's root-entrypoint loader expects the
+// module's export itself to be a request handler (or an http.Server), so the
+// function is the default export; `handleRequest` stays reachable as a named
+// property for api/index.js and other wrappers.
+module.exports = handleRequest;
+module.exports.handleRequest = handleRequest;
 
 // Run as a standalone server only when executed directly (`node server.js`).
 if (require.main === module) {
