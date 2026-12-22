@@ -1,0 +1,15 @@
+{
+  "name": "sonora",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Streaming-first music app: searches live public catalogs, streams full-length tracks through your own server, finds full versions of 30s previews, shows synced lyrics, and installs as a standalone PWA.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "smoke": "node scripts/smoke.mjs",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

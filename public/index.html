@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07070c">
+  <meta name="description" content="Sonora — search any song, artist or album and stream it through your own server.">
+  <meta name="application-name" content="Sonora">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sonora">
+  <title>Sonora — search &amp; stream</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" aria-label="Primary"></aside>
+
+    <main id="main">
+      <header id="topbar">
+        <div class="nav-btns">
+          <button class="icon-btn" id="navBack" type="button" title="Back" aria-label="Go back"></button>
+          <button class="icon-btn" id="navFwd" type="button" title="Forward" aria-label="Go forward"></button>
+        </div>
+        <label class="searchbox" for="searchInput">
+          <span class="searchbox-ic" id="searchboxIc" aria-hidden="true"></span>
+          <input id="searchInput" type="text" role="searchbox" inputmode="search" enterkeyhint="search"
+                 placeholder="Search songs, artists, albums…" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" aria-label="Search music">
+          <kbd title="Press / to focus search">/</kbd>
+        </label>
+        <div class="topbar-right">
+          <button class="pill pill-btn" id="sleepPill" type="button" hidden title="Sleep timer running — click to cancel"></button>
+          <button class="pill pill-btn" id="installBtn" type="button" hidden title="Install Sonora as a standalone app"></button>
+          <span class="pill" title="Live results from Deezer &amp; iTunes (30s previews), Audius and the Internet Archive (full-length streams)"><i class="dot"></i> Live sources</span>
+        </div>
+      </header>
+      <div id="view" role="region" aria-live="polite"></div>
+    </main>
+
+    <footer id="player" aria-label="Now playing">
+      <div class="p-left">
+        <div class="art p-art p-open" id="pArt" title="Open now playing"><span class="art-fallback" id="pArtFallback"></span><img alt="" hidden></div>
+        <div class="p-meta">
+          <div class="p-title-row">
+            <span class="p-buffer" id="pBuffer" hidden aria-hidden="true"></span>
+            <span class="p-title p-open" id="pTitle" title="Open now playing">Nothing playing</span>
+          </div>
+          <div class="p-artist" id="pArtist">Pick a track to start</div>
+        </div>
+        <button class="icon-btn" id="pLike" type="button" title="Like" aria-label="Like" disabled></button>
+      </div>
+
+      <div class="p-center">
+        <div class="p-controls">
+          <button class="icon-btn" id="pShuffle" type="button" title="Shuffle" aria-label="Shuffle"></button>
+          <button class="icon-btn" id="pPrev" type="button" title="Previous" aria-label="Previous"></button>
+          <button class="play-btn" id="pPlay" type="button" title="Play" aria-label="Play"></button>
+          <button class="icon-btn" id="pNext" type="button" title="Next" aria-label="Next"></button>
+          <button class="icon-btn" id="pRepeat" type="button" title="Repeat" aria-label="Repeat"></button>
+        </div>
+        <div class="p-progress">
+          <span class="p-time" id="pCur">0:00</span>
+          <input type="range" id="pSeek" class="range seek" min="0" max="1000" step="1" value="0" aria-label="Seek" disabled>
+          <span class="p-time" id="pDur">--:--</span>
+        </div>
+      </div>
+
+      <div class="p-right">
+        <button class="icon-btn" id="pMute" type="button" title="Mute" aria-label="Mute"></button>
+        <input type="range" id="pVol" class="range vol" min="0" max="100" step="1" value="85" aria-label="Volume">
+        <button class="icon-btn" id="pQueue" type="button" title="Queue" aria-label="Queue"></button>
+        <button class="icon-btn" id="pExpand" type="button" title="Now playing view" aria-label="Open now playing view"></button>
+      </div>
+    </footer>
+
+    <aside id="queuePanel" aria-label="Queue"></aside>
+    <section id="nowPlaying" hidden aria-label="Now playing"></section>
+    <div id="modal" hidden></div>
+    <div id="menu" role="menu" hidden></div>
+    <div id="toasts" aria-live="polite"></div>
+    <input type="file" id="localFileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.oga,.opus,.flac,.aac,.webm" multiple hidden>
+  </div>
+
+  <noscript><p style="padding:2rem;color:#fff">Sonora needs JavaScript enabled.</p></noscript>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

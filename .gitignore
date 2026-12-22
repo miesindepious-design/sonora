@@ -1,0 +1,14 @@
+# Dependencies (none today, but keep them out if added)
+node_modules/
+
+# Local offline library (downloads + uploaded files)
+data/
+
+# Tooling / session data
+.workbuddy-ai/
+.vercel/
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db
